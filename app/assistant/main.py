@@ -59,15 +59,18 @@ def ask(body: AskRequest,
         if config.CAPTURE_CONTENT:
             span.set_attribute("app.question", question)
 
+        # resposta pessoal depende do funcionário: nunca lê nem grava nos caches (a chave só tem tenant e pergunta)
+        personal = bool(x_employee_id) and hr.is_personal(question)
         with telemetry.tracer.start_as_current_span("cache.lookup") as lookup:
-            cached = cache.get_exact(tenant_id, question)
-            if cached is not None:
-                lookup.set_attribute("app.cache_hit", "exact")
-                span.set_attribute("app.origin", "exact_cache")
-                return {**cached, "origin": "exact_cache"}
+            if not personal:
+                cached = cache.get_exact(tenant_id, question)
+                if cached is not None:
+                    lookup.set_attribute("app.cache_hit", "exact")
+                    span.set_attribute("app.origin", "exact_cache")
+                    return {**cached, "origin": "exact_cache"}
 
             embedding = llm.embed([question])[0]
-            semantic = cache.get_semantic(tenant_id, embedding)
+            semantic = None if personal else cache.get_semantic(tenant_id, embedding)
             if semantic is not None:
                 response, similarity = semantic
                 lookup.set_attribute("app.cache_hit", "semantic")
@@ -75,9 +78,7 @@ def ask(body: AskRequest,
                 span.set_attribute("app.semantic_similarity", similarity)
                 return {**response, "origin": "semantic_cache"}
 
-        employee = None
-        if x_employee_id and hr.is_personal(question):
-            employee = hr.get_employee(tenant_id, x_employee_id)
+        employee = hr.get_employee(tenant_id, x_employee_id) if personal else None
         with telemetry.tracer.start_as_current_span("retrieval.search"):
             chunks = retrieval.search(tenant_id, embedding)
         messages = build_messages(tenant_id, question, chunks, employee)
@@ -98,8 +99,9 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        cache.put_exact(tenant_id, question, response)
-        cache.put_semantic(tenant_id, question, embedding, response)
+        if not personal:
+            cache.put_exact(tenant_id, question, response)
+            cache.put_semantic(tenant_id, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
         if config.CAPTURE_CONTENT:
