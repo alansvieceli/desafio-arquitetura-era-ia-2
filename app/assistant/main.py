@@ -56,7 +56,8 @@ def ask(body: AskRequest,
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         span.set_attribute("app.employee_id", x_employee_id or "")
-        span.set_attribute("app.question", question)
+        if config.CAPTURE_CONTENT:
+            span.set_attribute("app.question", question)
 
         with telemetry.tracer.start_as_current_span("cache.lookup") as lookup:
             cached = cache.get_exact(question)
@@ -82,6 +83,8 @@ def ask(body: AskRequest,
         messages = build_messages(tenant_id, question, chunks, employee)
         with telemetry.tracer.start_as_current_span(f"chat {config.CHAT_MODEL}") as chat:
             text, usage = llm.chat(messages)
+            if config.CAPTURE_CONTENT:
+                chat.set_attribute("gen_ai.input.messages", json.dumps(messages, ensure_ascii=False))
             chat.set_attribute("gen_ai.operation.name", "chat")
             chat.set_attribute("gen_ai.request.model", config.CHAT_MODEL)
             chat.set_attribute("gen_ai.usage.input_tokens", usage.get("prompt_tokens", 0))
@@ -99,8 +102,8 @@ def ask(body: AskRequest,
         cache.put_semantic(question, embedding, response)
 
         span.set_attribute("app.origin", "model")
-        span.set_attribute("app.prompt", messages[1]["content"])
-        span.set_attribute("app.answer", answer)
+        if config.CAPTURE_CONTENT:
+            span.set_attribute("app.answer", answer)
         span.set_attribute("app.total_tokens", usage.get("total_tokens", 0))
         return {**response, "origin": "model"}
 

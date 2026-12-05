@@ -19,6 +19,13 @@ docker compose up -d --build --wait
 curl -s -o /dev/null -w "%{http_code}\n" localhost:8000/health
 ```
 
+Captura de conteúdo nos traces: por padrão (production) os spans não levam pergunta, prompt nem resposta. Para depurar com o conteúdo (mensagens enviadas ao modelo, pergunta e resposta), suba em development e depois volte ao padrão:
+
+```sh
+APP_ENV=development docker compose up -d --wait
+docker compose up -d --wait
+```
+
 Suíte de avaliação (comando único):
 
 ```sh
