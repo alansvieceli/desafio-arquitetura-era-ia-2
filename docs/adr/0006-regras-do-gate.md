@@ -35,7 +35,7 @@ Um item que não é `incident` nem `attack`, que já falhava na baseline e conti
 
 - Melhor: o gate reprova a reversão de qualquer correção (o item volta a FAIL) e exige que nenhuma regressão silenciosa passe, sem depender de percentual.
 - Pior: a baseline só vale para os itens que existiam na v1; itens novos não têm histórico e dependem de passar. Quem quiser aposentar um item da baseline precisa trocar o arquivo, e o gate mostrará `AUSENTE` até lá.
-- O CI (`.github/workflows/gate.yml`) sobe a stack e roda `python3 evals/gate.py` a cada push e pull request. O resultado do primeiro run no GitHub não foi observado aqui.
+- O CI (`.github/workflows/gate.yml`) sobe a stack e roda `python3 evals/gate.py` a cada push e pull request. No GitHub, o gate passou na `main` e reprovou no PR #1, que reverte a correção do INC-01, com os dois itens do INC-01 em FAIL (links no README).
 
 ## Evidência
 

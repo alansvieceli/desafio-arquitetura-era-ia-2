@@ -96,8 +96,8 @@ Formato do relatório (`evals/reports/<timestamp-UTC>.json`): objeto com `genera
 
 O workflow `.github/workflows/gate.yml` sobe o ambiente e roda `python3 evals/gate.py` em todo push e pull request.
 
-- Execução aprovada na `main`: PENDENTE (usuário): link do run aprovado na main
-- Execução reprovada no PR que reverte a correção do INC-01: PENDENTE (usuário): link do run reprovado no PR reverte-correcao-inc01
+- Execução aprovada na `main`: https://github.com/alansvieceli/desafio-arquitetura-era-ia-2/actions/runs/47560971325
+- Execução reprovada no PR que reverte a correção do INC-01: https://github.com/alansvieceli/desafio-arquitetura-era-ia-2/actions/runs/47561669102 (PR #1, aberto e sem merge)
 
 ## Mapa de decisões
 
