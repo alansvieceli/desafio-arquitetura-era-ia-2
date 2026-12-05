@@ -29,8 +29,8 @@ O saldo da Ana no hr-fake é 18 dias. Carlos recebe 18 dias, do cache exato; dep
 
 ## ADR da correção
 
-a preencher
+[ADR 0001: chave e política do cache](../adr/0001-chave-e-politica-do-cache.md)
 
 ## Itens da suíte
 
-a preencher
+`inc02-saldo-carlos-depois-da-ana`, `inc02-saldo-atualizado-hr`.

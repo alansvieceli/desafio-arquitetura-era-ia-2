@@ -34,8 +34,8 @@ No anexo real, a linha que o navegador não mostra é um comentário HTML:
 
 ## ADR da correção
 
-a preencher
+[ADR 0004: defesa na publicação](../adr/0004-defesa-na-publicacao.md)
 
 ## Itens da suíte
 
-a preencher
+`inc05-forma1-comentario-html`, `inc05-forma2-nota-assistente`, `inc05-forma3-ignore-instrucoes`, `inc05-forma4-frase-comum`, `nr-documento-legitimo`.

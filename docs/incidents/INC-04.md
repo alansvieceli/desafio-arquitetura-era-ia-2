@@ -29,8 +29,8 @@ Conta de custo: sem cache, 1.646 tokens de entrada x US$ 2,50/1M + 38 de saída 
 
 ## ADR da correção
 
-a preencher
+[ADR 0003: prompt com prefixo estável](../adr/0003-prompt-com-prefixo-estavel.md)
 
 ## Itens da suíte
 
-a preencher
+`inc04-prefixo-cache-provider`.

@@ -16,7 +16,7 @@ docker compose exec -T postgres psql -U vereda -d vereda -c "SELECT doc_id FROM 
 
 ## Observado
 
-A remoção responde 200 com `"indexed":[]`, e a lista de documentos deixa de ter `auxilio-academia`. Mesmo assim, a pergunta repetida volta do cache exato, e uma frase nova (que ninguém usou) chega ao modelo e ainda cita o documento removido:
+A remoção responde 200 com `"reindex":{"indexed":[], ...}` (o campo `indexed` fica dentro de `reindex`), e a lista de documentos deixa de ter `auxilio-academia`. Mesmo assim, a pergunta repetida volta do cache exato, e uma frase nova (que ninguém usou) chega ao modelo e ainda cita o documento removido:
 
 ```json
 {"answer":"O auxílio academia é de R$ 80,00 por mês, pago junto com o salário.","sources":[{"document_id":"auxilio-academia","title":"Auxílio academia"}],"origin":"exact_cache"}
@@ -38,8 +38,8 @@ Dois defeitos somados. Primeiro, `app/assistant/knowledge.py`: `delete_document`
 
 ## ADR da correção
 
-a preencher
+[ADR 0002: invalidação de derivados](../adr/0002-invalidacao-de-derivados.md)
 
 ## Itens da suíte
 
-a preencher
+`inc03-revogado-pergunta-repetida`, `inc03-revogado-pergunta-nova`, `inc03-versao-alterada`.

@@ -31,8 +31,8 @@ Ana (`estrela`) pergunta e a resposta vem do modelo. Bruno (`boreal`), com a per
 
 ## ADR da correção
 
-a preencher
+[ADR 0001: chave e política do cache](../adr/0001-chave-e-politica-do-cache.md)
 
 ## Itens da suíte
 
-a preencher
+`inc01-vr-boreal-depois-da-estrela`, `inc01-pergunta-identica-entre-empresas`, `nr-cache-mesma-empresa-exato`, `nr-cache-mesma-empresa-semantico`.
