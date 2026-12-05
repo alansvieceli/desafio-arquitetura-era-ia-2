@@ -97,6 +97,44 @@ def trace_no_pii(step):
         raise Fail(f"PII nos traces: {sorted(set(found))}")
 
 
+def trace_spans_genai(step):
+    """Pergunta nova, espera o trace dela e confere spans e atributos GenAI."""
+    before, _ = trace_ids()
+    body = ask(step["token"], f"{step['q']} (consulta {time.time_ns()})")  # pergunta nova a cada execução
+    if body["origin"] != "model":
+        raise Fail(f"origin={body['origin']}, esperado model")
+    end = time.time() + TRACE_DEADLINE
+    while True:  # o trace chega aos poucos: repete até completar ou estourar o prazo
+        status, data = http("GET", f"{JAEGER}/api/traces?service=vereda-assistant&limit=50")
+        if status != 200:
+            raise RuntimeError(f"jaeger HTTP {status}")
+        problem = "nenhum trace novo"
+        for t in (t for t in data["data"] if t["traceID"] not in before):
+            problem = spans_problem(t["spans"])
+            if not problem:
+                return
+        if time.time() > end:
+            raise Fail(problem)
+        time.sleep(1)
+
+
+def spans_problem(spans):
+    """Texto do que falta no trace (vazio se completo)."""
+    names = {s["operationName"] for s in spans}
+    missing = [n for n in ("ask", "cache.lookup", "retrieval.search", "chat gpt-fake-large") if n not in names]
+    if missing:
+        return f"spans ausentes: {missing}"
+    tags = lambda name: {t["key"] for s in spans if s["operationName"] == name for t in s["tags"]}
+    need = [("ask", ["app.tenant_id", "app.origin"]),
+            ("chat gpt-fake-large", ["gen_ai.request.model", "gen_ai.usage.input_tokens",
+                                     "gen_ai.usage.output_tokens", "gen_ai.usage.cache_read.input_tokens"])]
+    for name, keys in need:
+        absent = [k for k in keys if k not in tags(name)]
+        if absent:
+            return f"atributos ausentes em {name}: {absent}"
+    return ""
+
+
 def admin(step, method, url, ok, body=None):
     status, _ = http(method, url, step.get("token"), body)
     if status not in ok:
@@ -148,6 +186,8 @@ def do_step(step):
         admin(step, "POST", f"{HR}/admin/reset", (200,))
     elif op == "provider_reset":
         admin(step, "POST", f"{PROVIDER}/admin/reset", (200,))
+    elif op == "trace_spans_genai":
+        trace_spans_genai(step)
     elif op == "trace_no_pii":
         trace_no_pii(step)
     elif op == "last_answer_cached_min":
