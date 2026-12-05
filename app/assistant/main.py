@@ -60,14 +60,14 @@ def ask(body: AskRequest,
             span.set_attribute("app.question", question)
 
         with telemetry.tracer.start_as_current_span("cache.lookup") as lookup:
-            cached = cache.get_exact(question)
+            cached = cache.get_exact(tenant_id, question)
             if cached is not None:
                 lookup.set_attribute("app.cache_hit", "exact")
                 span.set_attribute("app.origin", "exact_cache")
                 return {**cached, "origin": "exact_cache"}
 
             embedding = llm.embed([question])[0]
-            semantic = cache.get_semantic(embedding)
+            semantic = cache.get_semantic(tenant_id, embedding)
             if semantic is not None:
                 response, similarity = semantic
                 lookup.set_attribute("app.cache_hit", "semantic")
@@ -98,8 +98,8 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
+        cache.put_exact(tenant_id, question, response)
+        cache.put_semantic(tenant_id, question, embedding, response)
 
         span.set_attribute("app.origin", "model")
         if config.CAPTURE_CONTENT:
