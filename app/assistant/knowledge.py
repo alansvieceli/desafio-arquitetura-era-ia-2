@@ -83,7 +83,12 @@ def reindex(tenant_id: str) -> dict:
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
-    summary = {"indexed": [], "unchanged": []}
+    summary = {"indexed": [], "unchanged": [], "removed": []}
+    with db.connect() as conn:
+        # chunks de documentos revogados não podem continuar respondendo
+        removed = conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id <> ALL(%s) RETURNING doc_id",
+                               (tenant_id, [d[0] for d in documents])).fetchall()
+    summary["removed"] = sorted({r[0] for r in removed})
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
@@ -99,7 +104,8 @@ def reindex(tenant_id: str) -> dict:
                     (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
                 )
         summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+    log.info("reindex tenant=%s indexed=%s unchanged=%s removed=%s",
+             tenant_id, summary["indexed"], summary["unchanged"], summary["removed"])
     return summary
 
 
