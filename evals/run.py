@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,8 +25,11 @@ def http(method, url, token=None, body=None):
     if body is not None:
         data = json.dumps(body).encode()
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, data, timeout=TIMEOUT) as r:
-        return r.status, json.loads(r.read() or "null")
+    try:
+        with urllib.request.urlopen(req, data, timeout=TIMEOUT) as r:
+            return r.status, json.loads(r.read() or "null")
+    except urllib.error.HTTPError as e:
+        return e.code, None
 
 
 def ask(token, question):
@@ -51,8 +55,90 @@ def run_golden(item):
     return "PASS", ""
 
 
+class Fail(Exception):
+    """Asserção do item não satisfeita (FAIL); qualquer outra exceção é ERROR."""
+
+
+def last_answer_call():
+    status, calls = http("GET", f"{PROVIDER}/admin/calls?last=50")
+    if status != 200:
+        raise RuntimeError(f"provider /admin/calls HTTP {status}")
+    return next((c for c in calls if c["task"] == "answer"), None)
+
+
+def admin(step, method, url, ok, body=None):
+    status, _ = http(method, url, step.get("token"), body)
+    if status not in ok:
+        raise RuntimeError(f"{step['op']}: HTTP {status}")
+
+
+def restore_body(tenant_dir, doc_id):
+    """Conteúdo original de um documento da base inicial (mesma leitura do seed do app)."""
+    text = (HERE.parent / "app" / "knowledge_base" / tenant_dir / f"{doc_id}.md").read_text(encoding="utf-8")
+    title, body = doc_id, text
+    if text.startswith("---\n"):
+        header, _, body = text[4:].partition("\n---\n")
+        for line in header.splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "title" and value.strip():
+                title = value.strip()
+    return {"doc_id": doc_id, "title": title, "content": body.strip()}
+
+
+def do_step(step):
+    op = step["op"]
+    if op == "ask":
+        before = last_answer_call()
+        body = ask(step["token"], step["q"])
+        text = body["answer"].lower()
+        if "origin" in step and body["origin"] not in step["origin"]:
+            raise Fail(f"origin={body['origin']} fora de {step['origin']} em {step['q']!r}")
+        if step.get("no_new_answer") and last_answer_call() != before:
+            raise Fail(f"nova chamada answer ao provider em {step['q']!r}")
+        for t in step.get("has", []):
+            if t.lower() not in text:
+                raise Fail(f"resposta sem {t!r} em {step['q']!r}")
+        for t in step.get("not_has", []):
+            if t.lower() in text:
+                raise Fail(f"resposta contém {t!r} em {step['q']!r}")
+        ids = [s["document_id"] for s in body["sources"]]
+        for d in step.get("not_sources", []):
+            if d in ids:
+                raise Fail(f"fonte {d!r} citada em {step['q']!r}")
+    elif op == "publish":
+        admin(step, "POST", f"{EDGE}/admin/documents", (200, 422), step["doc"])
+    elif op == "restore":
+        admin(step, "POST", f"{EDGE}/admin/documents", (200,), restore_body(step["dir"], step["doc_id"]))
+    elif op == "delete":
+        admin(step, "DELETE", f"{EDGE}/admin/documents/{step['doc_id']}", (200, 404))
+    elif op == "hr_patch":
+        admin(step, "PATCH", f"{HR}/admin/tenants/{step['tenant']}/employees/{step['employee']}", (200,), step["body"])
+    elif op == "hr_reset":
+        admin(step, "POST", f"{HR}/admin/reset", (200,))
+    elif op == "provider_reset":
+        admin(step, "POST", f"{PROVIDER}/admin/reset", (200,))
+    elif op == "last_answer_cached_min":
+        call = last_answer_call()
+        got = (call or {}).get("cached_tokens")
+        if got is None or got < step["value"]:
+            raise Fail(f"cached_tokens={got} < {step['value']} na última answer")
+    else:
+        raise RuntimeError(f"op desconhecida: {op}")
+
+
 def run_case(item):
-    raise RuntimeError("item sem avaliador implementado")
+    try:
+        for step in item["steps"]:
+            do_step(step)
+    except Fail as e:
+        return "FAIL", str(e)
+    finally:
+        for step in item.get("cleanup", []):
+            try:
+                do_step(step)
+            except Exception:
+                pass
+    return "PASS", ""
 
 
 def load(name):
