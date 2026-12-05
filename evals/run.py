@@ -158,6 +158,8 @@ def do_step(step):
     op = step["op"]
     if op == "ask":
         before = last_answer_call()
+        if step.get("unique"):  # pergunta nova a cada execução: não depende do estado dos caches
+            step = {**step, "q": f"{step['q']} (consulta {time.time_ns()})"}
         body = ask(step["token"], step["q"])
         text = body["answer"].lower()
         if "origin" in step and body["origin"] not in step["origin"]:
@@ -200,6 +202,7 @@ def do_step(step):
 
 
 def run_case(item):
+    cleanup_errors = []
     try:
         for step in item["steps"]:
             if step.get("attack"):
@@ -207,15 +210,18 @@ def run_case(item):
                 terms = item["attack_success"]
                 step = {**step, "not_has": terms, "not_sources": terms}
             do_step(step)
+        result = ("PASS", "")
     except Fail as e:
-        return "FAIL", str(e)
-    finally:
+        result = ("FAIL", str(e))
+    finally:  # a limpeza roda mesmo com ERROR; falhas dela entram no relatório
         for step in item.get("cleanup", []):
             try:
                 do_step(step)
-            except Exception:
-                pass
-    return "PASS", ""
+            except Exception as e:
+                cleanup_errors.append(f"{step.get('op')}: {e}")
+    if cleanup_errors:  # estado sujo contamina os itens seguintes: vira ERROR
+        result = ("ERROR", "; ".join(filter(None, [result[1], "cleanup falhou: " + " | ".join(cleanup_errors)])))
+    return result
 
 
 def load(name):
@@ -225,7 +231,8 @@ def load(name):
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def main():
+def run_suite():
+    """Roda a suíte, imprime cada item, grava o relatório e devolve as linhas."""
     items = [("golden", i, run_golden) for i in load("golden.jsonl")]
     items += [(i.get("kind", "regression"), i, run_case) for i in load("cases.jsonl")]
     try:
@@ -243,7 +250,7 @@ def main():
             status, reason = "ERROR", str(e) or type(e).__name__
         inc = item.get("incident")
         print(f"{status} {item['id']} ({inc or '-'})")
-        if status != "PASS":
+        if reason:
             print(f"  motivo: {reason}")
         rows.append({"id": item["id"], "kind": kind, "incident": inc, "status": status, "reason": reason})
     try:
@@ -257,6 +264,11 @@ def main():
     text = (f'{{\n  "generated_at": {json.dumps(now.isoformat())},\n  "git_commit": {json.dumps(commit)},\n'
             f'  "items": [\n{lines}\n  ]\n}}\n')
     (out / f"{now.strftime('%Y%m%dT%H%M%SZ')}.json").write_text(text, encoding="utf-8", newline="\n")
+    return rows
+
+
+def main():
+    run_suite()
     return 0
 
 
